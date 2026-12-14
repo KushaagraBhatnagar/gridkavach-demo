@@ -66,7 +66,7 @@ export function ModelView() {
       <Card title="Evidence-Based Safety Budget">
         <div className="grid gap-8 lg:grid-cols-[minmax(0,360px)_1fr]">
           <div>
-            <div className="rounded-sm bg-ink px-5 py-6 text-center font-mono text-2xl text-white">
+            <div className="whitespace-nowrap rounded-sm bg-ink px-4 py-6 text-center font-mono text-xl text-white">
               Available = L − A − w·U
             </div>
             <dl className="mt-4 space-y-2 text-sm">
