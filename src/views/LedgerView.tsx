@@ -83,7 +83,7 @@ export function LedgerView() {
                     <td className="px-4 py-2 font-mono text-xs text-ink/60">{e.ts.slice(11, 19)}</td>
                     <td className="px-4 py-2">{e.actor}</td>
                     <td className="px-4 py-2">
-                      <Pill tone={/FORWARDED|ISSUED|MATCHED|REGISTERED|CONSISTENT/.test(e.event) ? 'ok' : /PENDING|NOT|NORMAL|NO /.test(e.event) ? 'neutral' : 'alert'}>
+                      <Pill tone={/FORWARDED|ISSUED|MATCHED|REGISTERED|CONSISTENT/.test(e.event) ? 'ok' : /PENDING|NOT|NORMAL|NO |LAPSED/.test(e.event) ? 'neutral' : 'alert'}>
                         {e.event}
                       </Pill>
                     </td>

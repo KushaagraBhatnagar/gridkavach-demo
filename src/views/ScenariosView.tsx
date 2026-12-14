@@ -150,7 +150,7 @@ function StepCard({ index, view }: { index: number; view: StepView }) {
           <div>
             <Label>Evidence</Label>
             <div className="mt-2">
-              <EvidenceBars ev={view.evidence} />
+              <EvidenceBars ev={view.evidence} alert={view.verdict.tone === 'alert'} />
             </div>
           </div>
         )}

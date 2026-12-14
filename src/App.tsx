@@ -95,11 +95,14 @@ export default function App() {
 
       {tab === 'lab' && (
         <div className="border-b border-ink/10 bg-ink text-white">
-          <div className="mx-auto max-w-7xl px-6 py-5">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-5">
             <p className="max-w-3xl text-[15px] leading-relaxed text-white/90">
               What if a solar inverter receives a perfectly valid command, reports successful execution, but the physical grid
               tells a different story?
             </p>
+            <div className="font-mono text-xs text-white/70">
+              <span className="text-signal">Trisakshi Framework</span> · Command · Grid · Meter
+            </div>
           </div>
         </div>
       )}

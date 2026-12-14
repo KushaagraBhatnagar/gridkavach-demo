@@ -225,7 +225,8 @@ export class GridAuthority {
     const refuse = (reason: string): IssueResult => ({ issued: false, reason, chargeMW: charge, basis, risk, before, after: before })
 
     if (!verify(so.op, so.commandSig, KEYS.command.publicKey)) return refuse('Command signature invalid')
-    if (this.frozen.has(group)) return refuse(`${group} is frozen after a discrepancy. Independent key and review required.`)
+    if (this.frozen.has(group) && !opts.coSign)
+      return refuse(`${group} is frozen after a discrepancy. Further commands need the Independent Body key.`)
 
     const avail = availableBudget(this.budget)
     const need = this.budget.w * charge
@@ -263,6 +264,19 @@ export class GridAuthority {
     }
   }
 
+  reservationOf(opId: string) {
+    return this.reservations.get(opId)
+  }
+
+  /** A token that was never used (rejected at the gateway or expired) causes no impact, so its reservation lapses. */
+  release(opId: string): boolean {
+    const res = this.reservations.get(opId)
+    if (!res) return false
+    this.budget = { ...this.budget, U: r2(this.budget.U - res.chargeMW) }
+    this.reservations.delete(opId)
+    return true
+  }
+
   reconcile(opId: string, observedMW: number): ReconcileResult | undefined {
     const res = this.reservations.get(opId)
     if (!res) return undefined
@@ -276,6 +290,7 @@ export class GridAuthority {
     if (gap > mdc) {
       this.budget = { ...this.budget, U: r2(this.budget.U - res.chargeMW), A: r2(this.budget.A + observedMW) }
       this.frozen.add(group)
+      this.trusted.delete(group)
       this.reservations.delete(opId)
       return {
         ...base,

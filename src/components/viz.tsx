@@ -64,18 +64,18 @@ export function BudgetDelta({ before, after }: { before: Budget; after: Budget }
 }
 
 /** Expected vs observed with an optional tolerance band. Handles negative values (imports). */
-export function EvidenceBars({ ev }: { ev: Evidence }) {
+export function EvidenceBars({ ev, alert = false }: { ev: Evidence; alert?: boolean }) {
   const lo = Math.min(0, ev.expected, ev.observed)
   const hi = Math.max(ev.expected, ev.observed, (ev.tolerance ?? 0) + ev.expected) * 1.15 || 1
   const span = hi - lo
   const x = (v: number) => ((v - lo) / span) * 100
-  const row = (label: string, v: number, strong: boolean) => (
+  const row = (label: string, v: number, strong: boolean, hot = false) => (
     <div className="grid grid-cols-[180px_1fr_72px] items-center gap-3">
       <div className="text-xs text-ink/70">{label}</div>
       <div className="relative h-5 rounded-sm bg-ink/[0.04]">
         <div className="absolute inset-y-0 w-px bg-ink/30" style={{ left: `${x(0)}%` }} />
         <div
-          className={cx('absolute inset-y-1 rounded-[1px]', strong ? 'bg-ink' : 'bg-ink/35')}
+          className={cx('absolute inset-y-1 rounded-[1px]', hot ? 'bg-signal' : strong ? 'bg-ink' : 'bg-ink/35')}
           style={{ left: `${Math.min(x(0), x(v))}%`, width: `${Math.abs(x(v) - x(0))}%` }}
         />
       </div>
@@ -87,7 +87,7 @@ export function EvidenceBars({ ev }: { ev: Evidence }) {
   return (
     <div className="space-y-2">
       {row(ev.expectedLabel, ev.expected, false)}
-      {row(ev.observedLabel, ev.observed, true)}
+      {row(ev.observedLabel, ev.observed, true, alert)}
       {ev.tolerance !== undefined && (
         <div className="text-xs text-ink/60">
           Tolerance ({ev.toleranceLabel}): ±{ev.tolerance} {ev.unit}

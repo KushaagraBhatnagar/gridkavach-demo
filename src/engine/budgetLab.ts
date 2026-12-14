@@ -127,8 +127,8 @@ function framesFor(): LabFrame[] {
         actual: act,
         ops: [
           op(0, 'DISCREPANT · charged at observed', 'alert'),
-          op(1, 'REFUSED · group frozen', 'alert'),
-          op(2, 'REFUSED · group frozen', 'alert'),
+          op(1, 'REFUSED · frozen, needs 2nd key', 'alert'),
+          op(2, 'REFUSED · frozen, needs 2nd key', 'alert'),
         ],
         note: 'Charged at what the grid shows. Vendor A · fw 3.2 frozen. Incident draft created for CERT-In review.',
         frozen: true,

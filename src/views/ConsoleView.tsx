@@ -9,6 +9,7 @@ import {
   GridAuthority,
   type IssueResult,
   KEYS,
+  type ReconcileResult,
   ROLES,
   type SignedOperation,
   type SignedToken,
@@ -25,7 +26,7 @@ const ATTACKS: { id: Attack; label: string; hint: string }[] = [
   { id: 'none', label: 'None · honest request', hint: 'Normal path through both authorities.' },
   { id: 'forge', label: 'Forge the Grid Token', hint: 'Token signed with an attacker key.' },
   { id: 'tamper', label: 'Alter target after signing', hint: 'Payload changed in transit to 0%.' },
-  { id: 'replay', label: 'Replay last packet', hint: 'Resend the previous signed packet.' },
+  { id: 'replay', label: 'Replay last packet', hint: 'Resend the last forwarded packet.' },
   { id: 'expired', label: 'Use an expired token', hint: 'Token validity already ended.' },
   { id: 'mismatch', label: 'Reuse token on another op', hint: 'Valid token, different operation.' },
 ]
@@ -51,6 +52,7 @@ export function ConsoleView() {
   const [coSign, setCoSign] = useState(false)
   const [attack, setAttack] = useState<Attack>('none')
   const [out, setOut] = useState<Outcome | null>(null)
+  const [evidence, setEvidence] = useState<ReconcileResult | null>(null)
   const [, force] = useState(0)
 
   const c = cohortById(cohortId)
@@ -62,6 +64,8 @@ export function ConsoleView() {
     gw.current = new Gateway()
     last.current = null
     setOut(null)
+    setEvidence(null)
+    setAttack('none')
     force((n) => n + 1)
   }
 
@@ -79,14 +83,15 @@ export function ConsoleView() {
     let st: SignedToken | undefined
     let issue: IssueResult | undefined
 
-    if (requestToken) {
+    // A forging attacker cannot obtain a real Grid Token, so it never asks the Grid Authority.
+    if (requestToken && attack !== 'forge') {
       issue = ga.current.issue(so, { coSign, validForMs: attack === 'expired' ? -60_000 : undefined })
       ledger.append('Grid Authority', issue.issued ? 'TOKEN ISSUED' : 'TOKEN REFUSED', `${so.op.opId} · ${issue.reason}`)
       st = issue.token
     }
 
     if (attack === 'forge') {
-      const base = st?.token ?? {
+      const base = {
         opId: so.op.opId,
         cohortId,
         prevPct: 100,
@@ -111,8 +116,26 @@ export function ConsoleView() {
 
     const res = gw.current.check(so, st)
     ledger.append('Gateway', res.verdict, `${so.op.opId} · ${cohortId} 100%→${so.op.targetPct}% · ${res.reason}`)
-    last.current = { so, st }
+    if (res.verdict === 'FORWARDED') {
+      last.current = { so, st }
+    } else if (issue?.issued && ga.current.release(so.op.opId)) {
+      ledger.append('Grid Authority', 'RESERVATION LAPSED', `${so.op.opId} · token never used, no grid impact`)
+    }
     setOut({ so, st, issue, gw: res })
+    setEvidence(null)
+  }
+
+  const reportEvidence = (kind: 'match' | 'contradict') => {
+    if (!out || out.gw.verdict !== 'FORWARDED') return
+    const opId = out.so.op.opId
+    const r = ga.current.reservationOf(opId)
+    if (!r) return
+    const cohort = cohortById(r.cohortId)
+    const observed = kind === 'match' ? r.expectedMW : availableMW(cohort) * (out.so.op.prevPct / 100)
+    const result = ga.current.reconcile(opId, observed)
+    if (!result) return
+    ledger.append('Reconcile', result.result, `${opId} · expected ${mw(result.expectedMW)} observed ${mw(result.observedMW)} · ${result.detail}`)
+    setEvidence(result)
   }
 
   const b = ga.current.budget
@@ -280,6 +303,38 @@ export function ConsoleView() {
                 <div className="mt-2 font-mono text-xs text-ink/60">
                   Risk tier {out.issue.risk} · charge basis {out.issue.basis} · ΔP {mw(out.issue.chargeMW)}
                 </div>
+              </Card>
+            )}
+
+            {out.gw.verdict === 'FORWARDED' && (
+              <Card title="Meter evidence · 15-minute feeder SCADA interval">
+                {!evidence ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="max-w-md text-sm text-ink/70">
+                      The device says it executed. What does the utility meter show? Pick an outcome to reconcile this operation.
+                    </p>
+                    <div className="flex gap-2">
+                      <Button variant="ghost" onClick={() => reportEvidence('match')}>
+                        Meter matches
+                      </Button>
+                      <Button variant="ghost" onClick={() => reportEvidence('contradict')}>
+                        Meter contradicts
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rise space-y-2">
+                    <div className="flex flex-wrap items-center gap-3 text-sm">
+                      <Pill tone={evidence.result === 'CONSISTENT' ? 'ok' : evidence.result === 'DISCREPANT' ? 'alert' : 'neutral'}>
+                        {evidence.result}
+                      </Pill>
+                      <span className="text-ink/75">{evidence.detail}</span>
+                    </div>
+                    <div className="font-mono text-xs text-ink/60">
+                      Expected {mw(evidence.expectedMW)} · observed {mw(evidence.observedMW)} · MDC {mw(evidence.mdcMW)}
+                    </div>
+                  </div>
+                )}
               </Card>
             )}
 
