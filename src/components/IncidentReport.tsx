@@ -1,4 +1,4 @@
-import { Download, FileWarning, X } from 'lucide-react'
+import { Download, FileText, FileWarning, X } from 'lucide-react'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { short } from '../engine/crypto'
 import { ledger } from '../engine/ledger'
@@ -55,6 +55,49 @@ export function IncidentReport({ incident, onClose }: { incident: Incident; onCl
     URL.revokeObjectURL(url)
   }
 
+  const printPdf = () => {
+    const e = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+    const row = (k: string, v: string) => `<tr><th>${e(k)}</th><td>${e(v)}</td></tr>`
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${e(incident.id)} · GridKavach draft incident report</title>
+<style>
+body{font:14px/1.5 'IBM Plex Sans',system-ui,sans-serif;color:#0F2A3D;margin:32px}
+h1{font-size:22px;margin:0}h2{font-size:15px;margin:22px 0 6px;text-transform:uppercase;letter-spacing:.06em}
+.banner{border:2px solid #E8A33D;padding:8px 12px;margin:14px 0;font-weight:600}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:5px 8px;border-bottom:1px solid #dde3e8}
+th{width:34%;font-weight:600}.mono{font-family:'IBM Plex Mono',monospace;font-size:12px;word-break:break-all}
+footer{margin-top:28px;font-size:12px;color:#4a5f6e}
+</style></head><body>
+<div class="mono">${e(incident.id)}</div>
+<h1>Draft incident report · GridKavach</h1>
+<div class="banner">Draft incident report — simulated evidence, human review required. Not submitted to anyone.</div>
+<h2>Summary</h2><table>
+${row('Detected', incident.detectedAt)}${row('Node', incident.node)}${row('Trust group', incident.trustGroup)}${row('Sites', incident.sites)}
+${row('Authorized operation', incident.authorizedOperation)}
+${row('Expected impact', mw(incident.expectedMW))}${row('Observed impact', mw(incident.observedMW))}
+${row('Discrepancy', `${mw(gap)} (minimum detectable change ${mw(incident.mdcMW)})`)}
+${row('Evidence source', incident.evidenceSource)}${row('Evidence quality', incident.evidenceQuality)}${row('Ledger integrity', integrity)}
+</table>
+<h2>Authorization history</h2><table>${incident.history.map((h) => row(`${h.op} · ${h.decision}`, h.detail)).join('')}</table>
+<h2>Containment decision</h2><ul>${incident.containment.map((c) => `<li>${e(c)}</li>`).join('')}</ul>
+<h2>Recommended action</h2><p>A human reviews the evidence first. If confirmed, the DISCOM security team decides on external reporting. Nothing is sent automatically, and this draft makes no compliance claim.</p>
+${head ? `<h2>Ledger head</h2><p class="mono">#${head.seq} · ${e(head.hash)}</p>` : ''}
+<footer>Generated ${e(new Date().toLocaleString('en-IN'))} by the GridKavach Round 1 prototype (Team InnoVerse). All grid and meter data is simulated.</footer>
+</body></html>`
+    const frame = document.createElement('iframe')
+    frame.setAttribute('aria-hidden', 'true')
+    frame.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0'
+    document.body.appendChild(frame)
+    const doc = frame.contentDocument!
+    doc.open()
+    doc.write(html)
+    doc.close()
+    setTimeout(() => {
+      frame.contentWindow?.focus()
+      frame.contentWindow?.print()
+      setTimeout(() => frame.remove(), 1000)
+    }, 150)
+  }
+
   return (
     <section className="rise rounded-md border border-ink bg-white" aria-label="Incident report">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-ink/10 px-4 py-3">
@@ -66,10 +109,13 @@ export function IncidentReport({ incident, onClose }: { incident: Incident; onCl
             <p className="text-sm text-ink/65">Simulated evidence. Human review required.</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Pill tone="neutral">Draft · awaiting review</Pill>
+          <Button onClick={printPdf} title="Opens the print dialog; choose Save as PDF">
+            <FileText size={15} aria-hidden /> Download PDF report
+          </Button>
           <Button variant="ghost" onClick={download}>
-            <Download size={14} /> JSON
+            <Download size={15} aria-hidden /> JSON
           </Button>
           <Button variant="quiet" onClick={onClose} aria-label="Close report">
             <X size={16} />
@@ -78,22 +124,22 @@ export function IncidentReport({ incident, onClose }: { incident: Incident; onCl
       </header>
 
       <div className="grid gap-6 px-4 py-4 lg:grid-cols-2">
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
           <Field k="Detected" v={incident.detectedAt} />
           <Field k="Node" v={incident.node} />
           <Field k="Trust group" v={incident.trustGroup} />
           <Field k="Sites" v={incident.sites} />
-          <div className="col-span-2">
+          <div className="sm:col-span-2">
             <Field k="Authorized operation" v={incident.authorizedOperation} />
           </div>
           <Field k="Expected impact" v={mw(incident.expectedMW)} mono />
           <Field k="Observed impact" v={mw(incident.observedMW)} mono />
           <Field k="Discrepancy" v={`${mw(gap)} (MDC ${mw(incident.mdcMW)})`} mono alert />
           <Field k="Evidence source" v={incident.evidenceSource} />
-          <div className="col-span-2">
+          <div className="sm:col-span-2">
             <Field k="Evidence quality" v={incident.evidenceQuality} />
           </div>
-          <div className="col-span-2">
+          <div className="sm:col-span-2">
             <Field k="Ledger integrity" v={integrity} />
           </div>
         </dl>

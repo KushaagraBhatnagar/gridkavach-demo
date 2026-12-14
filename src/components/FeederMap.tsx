@@ -14,16 +14,16 @@ const STATE: Record<GroupState, { label: string; desc: string; cls: string; Icon
 export function FeederMap({ groups }: { groups: Record<string, GroupState> }) {
   return (
     <div role="group" aria-label="Feeder F-07 map">
-      <div className="flex items-stretch gap-2 overflow-x-auto pb-1">
-        <div className="flex shrink-0 flex-col items-center justify-center rounded-md border border-ink/30 bg-ink/[0.04] px-3 text-center">
+      <div className="flex flex-col items-stretch gap-1 md:flex-row md:gap-2">
+        <div className="flex shrink-0 items-center justify-center gap-2 rounded-md border border-ink/30 bg-ink/[0.04] px-3 py-2 text-center md:flex-col md:gap-0 md:py-0">
           <div className="font-mono text-xs font-medium">S-3</div>
           <div className="text-[11px] text-ink/60">Substation</div>
         </div>
         {COHORTS.map((c) => {
           const s = STATE[groups[c.id] ?? 'normal']
           return (
-            <div key={c.id} className="flex min-w-[128px] flex-1 items-center gap-2">
-              <div className="h-0.5 w-3 shrink-0 bg-ink/40" aria-hidden />
+            <div key={c.id} className="flex min-w-0 flex-1 flex-col items-stretch gap-1 md:min-w-[128px] md:flex-row md:items-center md:gap-2">
+              <div className="mx-auto h-3 w-0.5 shrink-0 bg-ink/40 md:mx-0 md:h-0.5 md:w-3" aria-hidden />
               <div
                 className={cx('flex-1 rounded-md border-2 px-3 py-2 transition-colors duration-300', s.cls)}
                 aria-label={`${c.id} ${c.area}: ${s.label}, ${s.desc}`}

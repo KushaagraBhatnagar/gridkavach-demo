@@ -20,7 +20,7 @@ Available = L − A − w × U        (w = 1.5)
 
 ## Sections
 
-- **Overview**: the problem, the command flow, the three pillars and an impact preview computed by the engine.
+- **Overview**: "A valid command can still be dangerous.", the problem, the command flow, the three pillars and an impact preview computed by the engine.
 - **Interactive Demo** (`#lab`): a 7-step story comparing a static cap with GridKavach under deceptive firmware, with playback controls, live mathematics, a chart and an outcome summary.
 - **Security Scenarios**: stolen key, replay and expiry, double spend, DISCOM limit, configuration drift, load rise, late data and earning trust. Progress in each scenario is kept when you switch.
 - **Command Console**: compose, sign and send real commands, try six attacks, see where each one stops, then reconcile meter evidence.
@@ -51,7 +51,7 @@ The app is fully static. On Vercel, import the repository with the Vite preset (
 - SHA-256 hash-chained audit ledger with tamper detection (Web Crypto).
 - Feeder and DISCOM safety-budget engine: worst-case charging for unproven groups, reservation at token issuance, freeze on discrepancy, earned trust.
 - Gateway checks: both signatures, scope, validity window, single-use nonce, 20% Independent Reviewer rule.
-- JSON incident report draft download.
+- Incident report draft: JSON download and a printable PDF (browser print dialog, Save as PDF).
 
 **Simulated**
 - Grid physics, feeder behaviour, meter and SCADA data, inverter behaviour, all three authority roles (in one browser), and every figure including the 66.7% result.
@@ -61,7 +61,6 @@ The app is fully static. On Vercel, import the repository with the Vite preset (
 - Real DISCOM, SCADA and AMISP integration.
 - OEM firmware support for Edge mode.
 - Field deployment and pilots.
-- PDF export of incident reports.
 
 ## Project layout
 

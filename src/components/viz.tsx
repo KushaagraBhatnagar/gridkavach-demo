@@ -74,7 +74,7 @@ export function Tip({ t, d }: { t: string; d: string }) {
       <span
         role="tooltip"
         aria-hidden
-        className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 w-60 -translate-x-1/2 rounded bg-ink px-3 py-2 font-sans text-[13px] font-normal leading-snug text-white opacity-0 shadow-md transition-opacity duration-150 group-hover:opacity-100 group-focus:opacity-100"
+        className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 hidden w-[min(15rem,70vw)] -translate-x-1/2 rounded bg-ink px-3 py-2 font-sans text-[13px] font-normal leading-snug whitespace-normal text-white shadow-md group-hover:block group-focus:block"
       >
         {d}
       </span>

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1 · Review fixes
+
+- Mobile: feeder map stacks vertically below 768 px; formula text scales; hidden tooltips no longer widen the page. No horizontal overflow at 360 px on any section. **Why:** device cards and a tooltip pushed the page to 394 px.
+- Overview headline is now "A valid command can still be dangerous." with a shorter supporting line. **Why:** sharper first impression.
+- 66.7% is now the largest element of the impact preview, labelled "Lower simulated grid impact", with 2.88 MW vs 0.96 MW comparison bars. The disclaimer stays. Colours stay within the two-colour system (no teal).
+- Incident report: "Download PDF report" opens a print-ready report (Save as PDF), alongside the JSON download. **Why:** non-technical judges.
+- How It Works: the claim now reads "GridKavach limits authorized operational impact and uses independent meter evidence to identify execution discrepancies." **Why:** avoid implying a guarantee on physical impact.
+
 ## 2.0 · Redesign (December 2026)
 
 Two-colour system kept: ink navy `#0F2A3D` for allowed/verified, amber `#E8A33D` for held/rejected/discrepant, dashed outline for pending. Every status pill also carries an icon and screen-reader text, so colour is never the only signal.

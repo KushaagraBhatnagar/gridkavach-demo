@@ -47,16 +47,10 @@ export function OverviewView() {
       <section id="ov-hero" className="grid gap-8 pt-2 lg:grid-cols-[1.15fr_1fr] lg:items-center">
         <div>
           <Label>Rooftop solar inverter fleets · distribution feeders</Label>
-          <h1 className="mt-2 text-[34px] font-semibold leading-[1.15] sm:text-[40px]">
-            What if a trusted solar command causes an unexpected grid impact?
-          </h1>
+          <h1 className="mt-2 text-[34px] font-semibold leading-[1.1] sm:text-[44px]">A valid command can still be dangerous.</h1>
           <p className="mt-4 max-w-xl text-[17px] leading-relaxed text-ink/80">
-            GridKavach independently authorizes remote solar operations, limits their combined impact and verifies what actually happened
-            using electrical measurements.
-          </p>
-          <p className="mt-3 max-w-xl text-[15px] text-ink/65">
-            A valid signature only proves who sent a command. It cannot tell you how much the grid can take, or whether the inverters did
-            what they reported.
+            GridKavach protects rooftop solar fleets by verifying commands, limiting their combined impact and independently checking what
+            actually happened.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Button onClick={() => goTo('lab')} className="px-5 text-[16px]">
@@ -73,23 +67,29 @@ export function OverviewView() {
 
         <div className="rounded-lg border border-ink/15 bg-white p-6 shadow-[0_1px_2px_rgba(15,42,61,0.06)]">
           <Label>Impact preview · from the simulation engine</Label>
-          <div className="mt-3 grid grid-cols-2 gap-4">
-            <div>
-              <div className="text-sm text-ink/65">Static cap · actual impact</div>
-              <div className="mt-1 inline-block rounded bg-signal px-2 font-mono text-3xl">{fmt(LAB.staticActual)} MW</div>
-            </div>
-            <div>
-              <div className="text-sm text-ink/65">GridKavach · actual impact</div>
-              <div className="mt-1 font-mono text-3xl">{fmt(LAB.gridkavachActual)} MW</div>
-            </div>
+          <div className="mt-2 font-mono text-[56px] font-semibold leading-none tracking-tight text-ink sm:text-[64px]">
+            <AnimatedNumber value={LAB.reductionPct} digits={1} suffix="%" />
           </div>
-          <div className="mt-5 border-t border-ink/10 pt-4">
-            <div className="font-mono text-4xl font-medium">
-              <AnimatedNumber value={LAB.reductionPct} digits={1} suffix="%" />
-            </div>
-            <div className="text-[15px] text-ink/80">lower simulated impact, (static − GridKavach) ÷ static</div>
+          <div className="mt-1 text-[17px] font-medium">Lower simulated grid impact</div>
+          <div className="mt-5 space-y-3" role="img" aria-label={`Actual impact: static cap ${fmt(LAB.staticActual)} MW, GridKavach ${fmt(LAB.gridkavachActual)} MW`}>
+            {[
+              { k: 'Static cap', v: LAB.staticActual, cls: 'bg-signal' },
+              { k: 'GridKavach', v: LAB.gridkavachActual, cls: 'bg-ink' },
+            ].map((r) => (
+              <div key={r.k}>
+                <div className="flex justify-between text-sm">
+                  <span className="text-ink/75">{r.k} · actual impact</span>
+                  <span className="font-mono font-medium">{fmt(r.v)} MW</span>
+                </div>
+                <div className="mt-1 h-4 rounded bg-ink/[0.06]">
+                  <div className={cx('h-4 rounded transition-[width] duration-700', r.cls)} style={{ width: `${(r.v / LAB.staticActual) * 100}%` }} />
+                </div>
+              </div>
+            ))}
           </div>
-          <p className="mt-3 text-sm text-ink/60">Illustrative simulation result, deceptive firmware scenario. Not real-world performance.</p>
+          <p className="mt-4 text-sm text-ink/60">
+            (static − GridKavach) ÷ static. Illustrative simulation result, deceptive firmware scenario. Not real-world performance.
+          </p>
         </div>
       </section>
 

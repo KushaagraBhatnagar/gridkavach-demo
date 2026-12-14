@@ -99,7 +99,7 @@ const STATUS = {
     'SHA-256 hash-chained audit ledger with tamper detection (Web Crypto)',
     'Feeder and DISCOM safety-budget engine: L − A − w × U, worst-case charging, freeze, earned trust',
     'Gateway checks: signatures, scope, validity, nonce, 20% reviewer rule',
-    'Security scenarios, Command Console attacks, JSON incident report',
+    'Security scenarios, Command Console attacks, incident report draft (JSON and printable PDF)',
     'Automated engine tests for the worked example and all console verdicts',
   ],
   Simulated: [
@@ -114,7 +114,6 @@ const STATUS = {
     'Real DISCOM, SCADA and AMISP integration',
     'OEM firmware support for Edge mode',
     'Field deployment and pilots',
-    'PDF export of incident reports',
   ],
 }
 
@@ -200,7 +199,7 @@ export function ModelView() {
       <Card title="Evidence-Based Safety Budget">
         <div className="grid gap-8 lg:grid-cols-[minmax(0,380px)_1fr]">
           <div>
-            <div className="whitespace-nowrap rounded-md bg-ink px-4 py-6 text-center font-mono text-xl text-white">Available = L − A − w × U</div>
+            <div className="whitespace-nowrap rounded-md bg-ink px-3 py-6 text-center font-mono text-[clamp(0.95rem,4.2vw,1.25rem)] text-white">Available = L − A − w × U</div>
             <dl className="mt-4 space-y-2 text-[15px]">
               <Def k={<Tip t="L" d={VAR_TIPS.L} />} v={VAR_TIPS.L} />
               <Def
@@ -224,7 +223,7 @@ export function ModelView() {
               <Def k={<Tip t="w" d={VAR_TIPS.w} />} v={VAR_TIPS.w} />
             </dl>
             <p className="mt-4 text-[15px] text-ink/70">
-              Static caps bound what the operator believes it authorised. This budget bounds what the grid actually shows.
+              Static caps limit what the operator believes it authorised. GridKavach limits authorized operational impact and uses independent meter evidence to identify execution discrepancies.
             </p>
           </div>
           <ol className="space-y-3">
