@@ -1,4 +1,4 @@
-import { BookOpen, FlaskConical, ListChecks, ScrollText, ShieldCheck, Terminal } from 'lucide-react'
+import { BookOpen, FlaskConical, ListChecks, ScrollText, ShieldCheck, Terminal, X } from 'lucide-react'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ledger } from './engine/ledger'
 import { FEEDER } from './engine/model'
@@ -25,6 +25,60 @@ function seedLedger() {
   if (seeded) return
   seeded = true
   ROLES.forEach((r) => ledger.append('Registry', 'KEY REGISTERED', `${r.name} · ${keyFingerprint(r.id)}`))
+}
+
+const TOUR_KEY = 'gridkavach-tour-dismissed'
+
+/** Three-step guide for first-time visitors; dismissed once, remembered in this browser. */
+function Walkthrough({ onGo }: { onGo: (t: Tab) => void }) {
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(TOUR_KEY) !== '1'
+    } catch {
+      return true
+    }
+  })
+  if (!open) return null
+  const close = () => {
+    try {
+      localStorage.setItem(TOUR_KEY, '1')
+    } catch {
+      /* storage unavailable: hide for this visit only */
+    }
+    setOpen(false)
+  }
+  const steps: { n: number; text: string; go?: Tab; cta?: string }[] = [
+    { n: 1, text: 'Press Play simulation below. One minute, one attack, two outcomes.' },
+    { n: 2, text: 'Run each attack step by step, with live signatures.', go: 'scenarios', cta: 'Scenarios' },
+    { n: 3, text: 'Send your own commands and attacks, then verify the tamper-evident log.', go: 'console', cta: 'Command Console' },
+  ]
+  return (
+    <div className="mb-6 rounded-md border border-ink/15 px-4 py-3" role="note" aria-label="How to use this demo">
+      <div className="flex items-start justify-between gap-4">
+        <div className="text-[13px] font-semibold">New here? Three steps, about five minutes.</div>
+        <button onClick={close} className="text-ink/50 hover:text-ink" aria-label="Dismiss guide">
+          <X size={16} />
+        </button>
+      </div>
+      <ol className="mt-2 grid gap-3 md:grid-cols-3">
+        {steps.map((s) => (
+          <li key={s.n} className="flex gap-2.5 text-[13px] text-ink/75">
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-sm bg-ink font-mono text-[11px] text-white">
+              {s.n}
+            </span>
+            <span>
+              {s.text}{' '}
+              {s.go && (
+                <button onClick={() => onGo(s.go!)} className="font-medium text-ink underline decoration-signal decoration-2 underline-offset-2">
+                  {s.cta}
+                </button>
+              )}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
 }
 
 export default function App() {
@@ -108,6 +162,7 @@ export default function App() {
       )}
 
       <main className="mx-auto max-w-7xl px-6 py-8">
+        {tab === 'lab' && <Walkthrough onGo={setTab} />}
         {tab === 'lab' && <LabView />}
         {tab === 'scenarios' && <ScenariosView onOpenLab={() => setTab('lab')} />}
         {tab === 'console' && <ConsoleView />}

@@ -12,9 +12,9 @@ export function BudgetBar({ budget, compact = false }: { budget: Budget; compact
   return (
     <div>
       <div className="relative h-7 overflow-hidden rounded-sm border border-ink/20 bg-white">
-        <div className="absolute inset-y-0 left-0 bg-ink" style={{ width: pct(A) }} title={`A ${mw(A)}`} />
+        <div className="absolute inset-y-0 left-0 bg-ink transition-[width] duration-500 ease-out" style={{ width: pct(A) }} title={`A ${mw(A)}`} />
         <div
-          className="hatch absolute inset-y-0 border-l border-white"
+          className="hatch absolute inset-y-0 border-l border-white transition-[left,width] duration-500 ease-out"
           style={{ left: pct(A), width: pct(Math.min(wu, L - A)) }}
           title={`w·U ${mw(wu)}`}
         />
@@ -22,16 +22,33 @@ export function BudgetBar({ budget, compact = false }: { budget: Budget; compact
       </div>
       {!compact && (
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink/70">
-          <Legend swatch="bg-ink" label={`A proven ${mw(A)}`} />
-          <Legend swatch="hatch" label={`w·U unproven ${mw(wu)}`} />
-          <Legend swatch="border border-ink/30 bg-white" label={`Available ${mw(avail)}`} />
+          <Legend swatch="bg-ink" label={`Proven impact A ${mw(A)}`} />
+          <Legend swatch="hatch" label={`Weighted reservation w·U ${mw(wu)}`} />
+          <Legend swatch="border border-ink/30 bg-white" label={`Remaining capacity ${mw(avail)}`} />
         </div>
       )}
       <div className="mt-2 font-mono text-[12px] text-ink/80">
-        Available = L − A − w·U = {r2(L).toFixed(2)} − {r2(A).toFixed(2)} − {w}×{r2(U).toFixed(2)} ={' '}
+        Available = <Tip t="L" d="Safe change limit of this node, in MW" /> − <Tip t="A" d="Impact already proven by utility meter evidence" /> −{' '}
+        <Tip t="w" d="Penalty weight on unproven impact (1.5)" />·<Tip t="U" d="Impact authorised but not yet proven by meters" /> = {r2(L).toFixed(2)} − {r2(A).toFixed(2)} − {w}×{r2(U).toFixed(2)} ={' '}
         <span className={cx('font-semibold', avail < 0 ? 'text-signal' : 'text-ink')}>{mw(avail)}</span>
       </div>
     </div>
+  )
+}
+
+/** Hover or focus a formula variable to see what it means. */
+export function Tip({ t, d }: { t: string; d: string }) {
+  return (
+    <span className="group relative inline-block cursor-help border-b border-dotted border-ink/50" tabIndex={0} aria-label={`${t}: ${d}`}>
+      {t}
+      <span
+        role="tooltip"
+        aria-hidden
+        className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 w-52 -translate-x-1/2 rounded-sm bg-ink px-2.5 py-1.5 font-sans text-[11.5px] font-normal leading-snug text-white opacity-0 shadow-sm transition-opacity duration-150 group-hover:opacity-100 group-focus:opacity-100"
+      >
+        {d}
+      </span>
+    </span>
   )
 }
 

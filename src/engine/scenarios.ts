@@ -30,7 +30,7 @@ export type StepView = {
   narrative: string
   verdict: { label: string; tone: Tone; detail: string }
   checks?: Check[]
-  budget?: { before: Budget; after: Budget }
+  budget?: { before: Budget; after: Budget; discom?: { before: Budget; after: Budget } }
   evidence?: Evidence
   facts?: { k: string; v: string; tone?: Tone }[]
   payloads?: { label: string; json: unknown }[]
@@ -129,7 +129,7 @@ export const SCENARIOS: Scenario[] = [
               'The same pipeline, used properly. The Grid Authority checks context and headroom, reserves budget, and signs a token bound to this exact operation. Vendor A has no proven record yet, so it is charged at worst case.',
             verdict: { label: res.verdict, tone: toneOf(res.verdict), detail: res.reason },
             checks: res.checks,
-            budget: { before: ir.before, after: ir.after },
+            budget: { before: ir.before, after: ir.after, discom: { before: ir.discomBefore, after: ir.discomAfter } },
             payloads: ir.token ? [opPayload(so), tokenPayload(ir.token)] : [opPayload(so)],
           }
         },
@@ -206,7 +206,7 @@ export const SCENARIOS: Scenario[] = [
             narrative:
               'The reservation is written when the token is issued, not when the command executes. Unproven Vendor A is charged at worst case: its full available power, 0.96 MW.',
             verdict: { label: res.verdict, tone: toneOf(res.verdict), detail: ir.reason },
-            budget: { before: ir.before, after: ir.after },
+            budget: { before: ir.before, after: ir.after, discom: { before: ir.discomBefore, after: ir.discomAfter } },
           }
         },
       },
@@ -221,7 +221,44 @@ export const SCENARIOS: Scenario[] = [
             narrative:
               'Request B would fit an empty feeder. It does not fit the headroom left after A. Because both requests draw on one shared ledger, the same capacity cannot be spent twice.',
             verdict: { label: ir.issued ? 'FORWARDED' : 'HOLD', tone: ir.issued ? 'ok' : 'alert', detail: ir.reason },
-            budget: { before: ir.before, after: ir.after },
+            budget: { before: ir.before, after: ir.after, discom: { before: ir.discomBefore, after: ir.discomAfter } },
+          }
+        },
+      },
+    ],
+  },
+  {
+    id: 'discom',
+    pillar: 'Contain',
+    title: 'Feeder has room, DISCOM does not',
+    question: 'Each feeder looks fine on its own. What about the whole circle?',
+    steps: [
+      {
+        title: 'Evening peak: other feeders hold reservations',
+        run: (ctx) => {
+          const { before, after } = ctx.ga.loadOtherFeeders(1.2)
+          ledger.append('Grid Authority', 'DISCOM LOAD', `Other feeders reserve +1.20 MW unproven · DISCOM available ${mw(after.L - after.A - after.w * after.U)}`)
+          return {
+            title: 'Evening peak: other feeders hold reservations',
+            narrative:
+              'Aggregators on other feeders in the same circle have commands in flight that meters have not yet proven. Feeder F-07 itself is untouched, but the DISCOM node now has little headroom left.',
+            verdict: { label: 'DISCOM LOADED', tone: 'neutral', detail: 'Feeder F-07 still has its full 2.00 MW' },
+            budget: { before: { ...ctx.ga.budget }, after: { ...ctx.ga.budget }, discom: { before, after } },
+          }
+        },
+      },
+      {
+        title: 'Request fits F-07 but not the DISCOM',
+        run: (ctx) => {
+          const so = signOperation(makeOperation('G4', 100, 85, 'Aggregator dispatch'))
+          const ir = ctx.ga.issue(so)
+          ledger.append('Grid Authority', ir.issued ? 'TOKEN ISSUED' : 'HOLD', `${so.op.opId} · ${ir.reason}`)
+          return {
+            title: 'Request fits F-07 but not the DISCOM',
+            narrative:
+              'The feeder check passes on its own. The same reservation must also fit the DISCOM budget, which is shared by every feeder. It does not, so the operation is held. Many small, locally safe commands cannot add up to an unsafe total.',
+            verdict: { label: ir.issued ? 'FORWARDED' : 'HOLD', tone: ir.issued ? 'ok' : 'alert', detail: ir.reason },
+            budget: { before: ir.before, after: ir.after, discom: { before: ir.discomBefore, after: ir.discomAfter } },
           }
         },
       },
@@ -261,7 +298,7 @@ export const SCENARIOS: Scenario[] = [
           return {
             title: 'Settings changed without approval',
             narrative:
-              'Output is unchanged, so energy data shows nothing. But 400 inverters would now disconnect together at a small frequency dip. Read-back catches the drift and the group now needs the independent key for any change. Read-back detects misconfiguration and drift; it does not prove firmware is honest.',
+              'Output is unchanged, so energy data shows nothing. But 400 inverters would now disconnect together at a small frequency dip. Read-back catches the drift and the group now needs the Independent Reviewer key for any change. Read-back detects misconfiguration and drift; it does not prove firmware is honest.',
             verdict: { label: 'DRIFT', tone: 'alert', detail: `Hash ${short(hc)} ≠ baseline ${short(hb)}` },
             facts: [
               { k: 'Under-frequency trip', v: '47.5 → 49.5 Hz', tone: 'alert' },
@@ -336,25 +373,26 @@ export const SCENARIOS: Scenario[] = [
             title: 'Operation forwarded at 11:00',
             narrative: 'The device acknowledges execution. Its reservation sits in U, the unproven counter.',
             verdict: { label: res.verdict, tone: toneOf(res.verdict), detail: ir.reason },
-            budget: { before: ir.before, after: ir.after },
+            budget: { before: ir.before, after: ir.after, discom: { before: ir.discomBefore, after: ir.discomAfter } },
           }
         },
       },
       {
         title: 'Evidence window closes with no data',
         run: (ctx) => {
-          ledger.append('Reconcile', 'PENDING', 'G4 · feeder has no SCADA · AMISP batch due in 8–12 h')
+          ledger.append('Reconcile', 'PENDING', 'G4 · feeder has no SCADA · awaiting smart-meter batch (assumed 8–12 h)')
           const b = { ...ctx.ga.budget }
+          const d = { ...ctx.ga.discom }
           return {
             title: 'Evidence window closes with no data',
             narrative:
-              'This feeder has no SCADA, and the smart-meter batch arrives 8 to 12 hours later. A device acknowledgement is not proof, so the status is Pending and the reserved capacity is not released.',
+              'This feeder has no SCADA. Delayed reconciliation depends on utility telemetry availability; this demo assumes an 8–12 hour smart-meter collection window. A device acknowledgement is not proof, so the status is Pending and the reserved capacity is not released.',
             verdict: { label: 'PENDING', tone: 'neutral', detail: 'Stays in U. Budget not released.' },
-            budget: { before: b, after: b },
+            budget: { before: b, after: b, discom: { before: d, after: d } },
             facts: [
               { k: 'Device acknowledgement', v: 'received' },
               { k: 'Independent evidence', v: 'not yet available' },
-              { k: 'Expected evidence', v: 'AMISP batch, 8–12 h' },
+              { k: 'Expected evidence', v: 'Smart-meter batch, assumed 8–12 h' },
             ],
           }
         },

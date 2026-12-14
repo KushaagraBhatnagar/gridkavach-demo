@@ -1,4 +1,5 @@
-import { KeyRound, RotateCcw, Send, Terminal } from 'lucide-react'
+import { FileWarning, KeyRound, RotateCcw, Send, Terminal } from 'lucide-react'
+import { type Incident, IncidentReport } from '../components/IncidentReport'
 import { type ReactNode, useRef, useState } from 'react'
 import { sign, short } from '../engine/crypto'
 import { ledger } from '../engine/ledger'
@@ -53,6 +54,8 @@ export function ConsoleView() {
   const [attack, setAttack] = useState<Attack>('none')
   const [out, setOut] = useState<Outcome | null>(null)
   const [evidence, setEvidence] = useState<ReconcileResult | null>(null)
+  const [incident, setIncident] = useState<Incident | null>(null)
+  const [showReport, setShowReport] = useState(false)
   const [, force] = useState(0)
 
   const c = cohortById(cohortId)
@@ -65,6 +68,8 @@ export function ConsoleView() {
     last.current = null
     setOut(null)
     setEvidence(null)
+    setIncident(null)
+    setShowReport(false)
     setAttack('none')
     force((n) => n + 1)
   }
@@ -76,6 +81,9 @@ export function ConsoleView() {
       const res = gw.current.check(so, st)
       ledger.append('Gateway', res.verdict, `${so.op.opId} · replayed packet · ${res.reason}`)
       setOut({ so, st, gw: res })
+      setEvidence(null)
+      setIncident(null)
+      setShowReport(false)
       return
     }
 
@@ -123,6 +131,8 @@ export function ConsoleView() {
     }
     setOut({ so, st, issue, gw: res })
     setEvidence(null)
+    setIncident(null)
+    setShowReport(false)
   }
 
   const reportEvidence = (kind: 'match' | 'contradict') => {
@@ -136,6 +146,33 @@ export function ConsoleView() {
     if (!result) return
     ledger.append('Reconcile', result.result, `${opId} · expected ${mw(result.expectedMW)} observed ${mw(result.observedMW)} · ${result.detail}`)
     setEvidence(result)
+    if (result.result === 'DISCREPANT') {
+      const group = trustGroupOf(cohort)
+      setIncident({
+        id: `INC-F07-${opId.replace('OP-', '')}`,
+        detectedAt: new Date().toLocaleTimeString('en-IN', { hour12: false }),
+        node: `${FEEDER.name} · ${FEEDER.substation}`,
+        trustGroup: group,
+        sites: `${cohort.homes} homes · ${cohort.area} (${cohort.id})`,
+        expectedMW: result.expectedMW,
+        observedMW: result.observedMW,
+        mdcMW: result.mdcMW,
+        evidenceSource: 'Feeder SCADA, 15-min interval (utility-owned)',
+        history: [
+          {
+            op: opId,
+            decision: 'Forwarded',
+            detail: `${cohort.id} ${out.so.op.prevPct}%→${out.so.op.targetPct}% · ${out.issue?.reason ?? 'token issued'}`,
+          },
+        ],
+        containment: [
+          `A charged at the observed ${mw(result.observedMW)}, not the expected ${mw(result.expectedMW)}`,
+          `${group} frozen: every further command needs the Independent Reviewer key`,
+          'Emergency path stays open',
+          'Unfreeze needs a quorum review plus a Consistent test operation',
+        ],
+      })
+    }
   }
 
   const b = ga.current.budget
@@ -192,7 +229,7 @@ export function ConsoleView() {
               <Toggle
                 checked={coSign}
                 onChange={setCoSign}
-                label="Independent Body co-signs"
+                label="Independent Reviewer co-signs"
                 hint={needsSecondKey ? `Required: ${changePct}% change exceeds ${FEEDER.xPct}%` : `Not needed for ≤${FEEDER.xPct}% change`}
                 emphasis={needsSecondKey && !coSign}
               />
@@ -257,8 +294,17 @@ export function ConsoleView() {
       </div>
 
       <div className="min-w-0 space-y-4">
-        <Card title="Feeder F-07 budget held by the Grid Authority">
-          <BudgetBar budget={b} />
+        <Card title="Budgets held by the Grid Authority · both must admit">
+          <Label>Feeder F-07</Label>
+          <div className="mt-1.5">
+            <BudgetBar budget={b} />
+          </div>
+          <div className="mt-4">
+            <Label>DISCOM North circle · shared by all feeders</Label>
+          </div>
+          <div className="mt-1.5">
+            <BudgetBar budget={ga.current.discom} />
+          </div>
           <div className="mt-3 flex flex-wrap gap-2 text-xs">
             {[...new Set(COHORTS.map(trustGroupOf))].map((g) => (
               <span key={g} className="inline-flex items-center gap-1.5">
@@ -333,10 +379,17 @@ export function ConsoleView() {
                     <div className="font-mono text-xs text-ink/60">
                       Expected {mw(evidence.expectedMW)} · observed {mw(evidence.observedMW)} · MDC {mw(evidence.mdcMW)}
                     </div>
+                    {incident && !showReport && (
+                      <Button className="mt-1" onClick={() => setShowReport(true)}>
+                        <FileWarning size={14} /> View incident report
+                      </Button>
+                    )}
                   </div>
                 )}
               </Card>
             )}
+
+            {incident && showReport && <IncidentReport incident={incident} onClose={() => setShowReport(false)} />}
 
             <Card title="Gateway checks">
               <Checks checks={out.gw.checks} />

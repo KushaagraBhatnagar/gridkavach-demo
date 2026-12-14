@@ -1,6 +1,7 @@
 import { type KeyPair, fingerprint, newKeyPair, randomNonce, sign, verify } from './crypto'
 import {
   type Budget,
+  DISCOM,
   FEEDER,
   availableBudget,
   availableMW,
@@ -23,7 +24,7 @@ export const KEYS = {
 export const ROLES: { id: keyof typeof KEYS; name: string; holder: string; key: KeyPair }[] = [
   { id: 'command', name: 'Command Authority', holder: 'Vendor / fleet platform', key: KEYS.command },
   { id: 'grid', name: 'Grid Authority', holder: 'DISCOM · separate team and keys', key: KEYS.grid },
-  { id: 'independent', name: 'Independent Body', holder: 'SLDC or state-designated body', key: KEYS.independent },
+  { id: 'independent', name: 'Independent Reviewer', holder: 'Utility-designated authority · exceptional operations only', key: KEYS.independent },
 ]
 
 export const keyFingerprint = (id: keyof typeof KEYS) => fingerprint(KEYS[id].publicKey)
@@ -94,7 +95,7 @@ const GATEWAY_CHECKS = [
   'Token matches the exact operation',
   'Validity window',
   'Nonce unused (replay)',
-  `Magnitude rule (>${FEEDER.xPct}% needs independent key)`,
+  `Magnitude rule (>${FEEDER.xPct}% needs reviewer key)`,
 ] as const
 
 /**
@@ -158,10 +159,10 @@ export class Gateway {
     const changePct = Math.abs(op.prevPct - op.targetPct)
     if (changePct > FEEDER.xPct) {
       if (!verify(t, st.independentSig, KEYS.independent.publicKey)) {
-        set(6, 'fail', `${changePct}% change exceeds ${FEEDER.xPct}% of rating; no Independent Body signature.`)
+        set(6, 'fail', `${changePct}% change exceeds ${FEEDER.xPct}% of rating; no Independent Reviewer signature.`)
         return stop('HOLD', 'Large change needs the independent second key')
       }
-      set(6, 'pass', `${changePct}% change · Independent Body co-signed`)
+      set(6, 'pass', `${changePct}% change · Independent Reviewer co-signed`)
     } else {
       set(6, 'pass', `${changePct}% change · within ${FEEDER.xPct}% rule`)
     }
@@ -182,8 +183,12 @@ export type IssueResult = {
   chargeMW: number
   basis: 'worst-case' | 'expected'
   risk: Risk
+  /** Node that refused, when not issued for lack of headroom. */
+  node?: 'feeder' | 'discom'
   before: Budget
   after: Budget
+  discomBefore: Budget
+  discomAfter: Budget
 }
 
 export type ReconcileResult = {
@@ -205,6 +210,7 @@ const riskOf = (changePct: number): Risk => (changePct >= 50 ? 'High impact' : c
  */
 export class GridAuthority {
   budget: Budget = { L: FEEDER.limitDownMW, A: 0, U: 0, w: FEEDER.w }
+  discom: Budget = { L: DISCOM.limitDownMW, A: DISCOM.otherFeedersProvenMW, U: DISCOM.otherFeedersUnprovenMW, w: FEEDER.w }
   trusted = new Set<string>()
   frozen = new Set<string>()
   private reservations = new Map<string, { cohortId: string; chargeMW: number; expectedMW: number }>()
@@ -214,6 +220,7 @@ export class GridAuthority {
     opts: { validForMs?: number; coSign?: boolean } = {},
   ): IssueResult {
     const before = { ...this.budget }
+    const discomBefore = { ...this.discom }
     const c = cohortById(so.op.cohortId)
     const group = trustGroupOf(c)
     const changePct = Math.abs(so.op.prevPct - so.op.targetPct)
@@ -222,19 +229,41 @@ export class GridAuthority {
     const worst = (availableMW(c) * so.op.prevPct) / 100
     const basis: IssueResult['basis'] = this.trusted.has(group) ? 'expected' : 'worst-case'
     const charge = r2(basis === 'expected' ? expected : worst)
-    const refuse = (reason: string): IssueResult => ({ issued: false, reason, chargeMW: charge, basis, risk, before, after: before })
+    const refuse = (reason: string, node?: IssueResult['node']): IssueResult => ({
+      issued: false,
+      reason,
+      node,
+      chargeMW: charge,
+      basis,
+      risk,
+      before,
+      after: before,
+      discomBefore,
+      discomAfter: discomBefore,
+    })
 
     if (!verify(so.op, so.commandSig, KEYS.command.publicKey)) return refuse('Command signature invalid')
     if (this.frozen.has(group) && !opts.coSign)
-      return refuse(`${group} is frozen after a discrepancy. Further commands need the Independent Body key.`)
+      return refuse(`${group} is frozen after a discrepancy. Further commands need the Independent Reviewer key.`)
 
-    const avail = availableBudget(this.budget)
     const need = this.budget.w * charge
+    const avail = availableBudget(this.budget)
     if (avail + 1e-9 < need) {
-      return refuse(`Insufficient headroom: needs w·ΔP = ${mw(need)}, available ${mw(avail)}. Held until evidence frees capacity.`)
+      return refuse(
+        `Feeder F-07 headroom too low: needs w·ΔP = ${mw(need)}, available ${mw(avail)}. Held until evidence frees capacity.`,
+        'feeder',
+      )
+    }
+    const dAvail = availableBudget(this.discom)
+    if (dAvail + 1e-9 < need) {
+      return refuse(
+        `DISCOM headroom too low: needs w·ΔP = ${mw(need)}, available ${mw(dAvail)} across all feeders. Held.`,
+        'discom',
+      )
     }
 
     this.budget = { ...this.budget, U: r2(this.budget.U + charge) }
+    this.discom = { ...this.discom, U: r2(this.discom.U + charge) }
     this.reservations.set(so.op.opId, { cohortId: c.id, chargeMW: charge, expectedMW: expected })
     const now = Date.now()
     const token: GridToken = {
@@ -261,7 +290,16 @@ export class GridAuthority {
       risk,
       before,
       after: { ...this.budget },
+      discomBefore,
+      discomAfter: { ...this.discom },
     }
+  }
+
+  /** Reservations held by other feeders in the circle (used to show DISCOM-level containment). */
+  loadOtherFeeders(extraUnprovenMW: number) {
+    const before = { ...this.discom }
+    this.discom = { ...this.discom, U: r2(this.discom.U + extraUnprovenMW) }
+    return { before, after: { ...this.discom } }
   }
 
   reservationOf(opId: string) {
@@ -273,6 +311,7 @@ export class GridAuthority {
     const res = this.reservations.get(opId)
     if (!res) return false
     this.budget = { ...this.budget, U: r2(this.budget.U - res.chargeMW) }
+    this.discom = { ...this.discom, U: r2(this.discom.U - res.chargeMW) }
     this.reservations.delete(opId)
     return true
   }
@@ -289,19 +328,21 @@ export class GridAuthority {
 
     if (gap > mdc) {
       this.budget = { ...this.budget, U: r2(this.budget.U - res.chargeMW), A: r2(this.budget.A + observedMW) }
+      this.discom = { ...this.discom, U: r2(this.discom.U - res.chargeMW), A: r2(this.discom.A + observedMW) }
       this.frozen.add(group)
       this.trusted.delete(group)
       this.reservations.delete(opId)
       return {
         ...base,
         result: 'DISCREPANT',
-        detail: `Gap ${mw(gap)} exceeds MDC ${mw(mdc)}. Charged at observed impact; ${group} frozen.`,
+        detail: `Gap ${mw(Math.abs(base.observedMW - base.expectedMW))} exceeds MDC ${mw(mdc)}. Charged at observed impact; ${group} frozen.`,
         before,
         after: { ...this.budget },
       }
     }
     if (res.expectedMW >= mdc) {
       this.budget = { ...this.budget, U: r2(this.budget.U - res.chargeMW), A: r2(this.budget.A + observedMW) }
+      this.discom = { ...this.discom, U: r2(this.discom.U - res.chargeMW), A: r2(this.discom.A + observedMW) }
       this.trusted.add(group)
       this.reservations.delete(opId)
       return {

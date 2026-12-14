@@ -1,14 +1,16 @@
-import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { ChevronLeft, ChevronRight, FileWarning, Pause, Play, RotateCcw, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { LAB, LAB_FRAMES, type OpStatus } from '../engine/budgetLab'
 import { ledger } from '../engine/ledger'
-import { mw } from '../engine/model'
+import { DISCOM, FEEDER, availableBudget, mw } from '../engine/model'
+import { type Incident, IncidentReport } from '../components/IncidentReport'
 import { Button, Card, Label, Pill, cx } from '../components/ui'
 import { BudgetBar, LineChart } from '../components/viz'
 
 export function LabView() {
   const [i, setI] = useState(0)
   const [playing, setPlaying] = useState(false)
+  const [showReport, setShowReport] = useState(false)
   const last = LAB_FRAMES.length - 1
   const f = LAB_FRAMES[i]
 
@@ -58,8 +60,11 @@ export function LabView() {
           <Button variant="ghost" onClick={() => { setPlaying(false); setI(0) }} disabled={i === 0}>
             <RotateCcw size={14} /> Reset
           </Button>
-          <Button onClick={() => (i === last ? (setI(0), setPlaying(true)) : setPlaying((p) => !p))}>
-            {playing ? <Pause size={14} /> : <Play size={14} />} {playing ? 'Pause' : 'Play'}
+          <Button
+            className="px-4 py-2 text-sm"
+            onClick={() => (i === last ? (setShowReport(false), setI(0), setPlaying(true)) : setPlaying((p) => !p))}
+          >
+            {playing ? <Pause size={15} /> : <Play size={15} />} {playing ? 'Pause' : i === last ? 'Replay simulation' : 'Play simulation'}
           </Button>
         </div>
       </div>
@@ -104,11 +109,33 @@ export function LabView() {
           action={f.e.frozen ? <Pill tone="alert">Group frozen</Pill> : <Pill tone="ok">Within limit</Pill>}
         >
           <div className="grid grid-cols-2 gap-4">
-            <Metric label="Charged against the feeder" value={f.e.budget.A + f.e.budget.U} />
+            <Metric label="Remaining authorization capacity" value={availableBudget(f.e.budget)} />
             <Metric label="What the grid actually lost" value={f.e.actual} />
           </div>
+          <dl className="mt-3 grid grid-cols-3 gap-3 border-y border-ink/8 py-2 text-xs">
+            <SmallStat k="Unverified impact U" v={f.e.budget.U} />
+            <SmallStat k="Weighted reservation w·U" v={f.e.budget.w * f.e.budget.U} />
+            <SmallStat k="Proven impact A" v={f.e.budget.A} />
+          </dl>
           <div className="mt-4">
-            <BudgetBar budget={f.e.budget} />
+            <Label>Feeder F-07</Label>
+            <div className="mt-1.5">
+              <BudgetBar budget={f.e.budget} />
+            </div>
+          </div>
+          <div className="mt-4">
+            <Label>DISCOM North circle · shared by all feeders</Label>
+            <div className="mt-1.5">
+              <BudgetBar
+                budget={{
+                  L: DISCOM.limitDownMW,
+                  A: DISCOM.otherFeedersProvenMW + f.e.budget.A,
+                  U: DISCOM.otherFeedersUnprovenMW + f.e.budget.U,
+                  w: f.e.budget.w,
+                }}
+                compact
+              />
+            </div>
           </div>
           <OpList ops={f.e.ops} />
           <Note>{f.e.note}</Note>
@@ -131,6 +158,24 @@ export function LabView() {
       </Card>
 
       {i === last && (
+        <div className="rise flex flex-wrap items-end justify-between gap-4 rounded-md border border-ink/12 px-5 py-4">
+          <div>
+            <div className="font-mono text-4xl font-medium leading-none">{reductionPct}%</div>
+            <div className="mt-2 text-sm text-ink/75">
+              lower unintended export reduction than a static cap: {mw(LAB_FRAMES[last].e.actual)} vs{' '}
+              {mw(LAB_FRAMES[last].c.actual)}.
+            </div>
+            <div className="mt-0.5 text-xs text-ink/55">In this simulated deceptive-firmware scenario only, not a general claim.</div>
+          </div>
+          <Button variant={showReport ? 'ghost' : 'primary'} onClick={() => setShowReport((v) => !v)}>
+            <FileWarning size={14} /> {showReport ? 'Hide incident report' : 'View incident report'}
+          </Button>
+        </div>
+      )}
+
+      {i === last && showReport && <IncidentReport incident={LAB_INCIDENT} onClose={() => setShowReport(false)} />}
+
+      {i === last && (
         <div className="rise grid gap-4 md:grid-cols-2">
           <Outcome
             icon={<ShieldAlert size={18} />}
@@ -142,16 +187,54 @@ export function LabView() {
             icon={<ShieldCheck size={18} />}
             tone="ok"
             title="Config E · GridKavach"
-            body={`Real impact held at ${mw(LAB_FRAMES[last].e.actual)}. Deception detected in one ${15}-minute evidence interval. Group frozen; incident draft ready for CERT-In review.`}
+            body={`Real impact held at ${mw(LAB_FRAMES[last].e.actual)}. Deception detected in one ${15}-minute evidence interval. Group frozen; incident report drafted for review.`}
           />
         </div>
       )}
 
       <p className="text-xs text-ink/55">
-        Assumes feeder SCADA at 15-minute resolution and a 4σ minimum detectable change of {mw(LAB.mdc)}. Without SCADA, the
-        same discrepancy is found from smart-meter data 8–12 hours later and the group is frozen the next day. Figures are
-        illustrative.
+        Assumes feeder SCADA at 15-minute resolution and a 4σ minimum detectable change of {mw(LAB.mdc)}. Without SCADA,
+        delayed reconciliation depends on utility telemetry availability; this demo assumes an 8–12 hour smart-meter collection
+        window. Figures are illustrative.
       </p>
+    </div>
+  )
+}
+
+const reductionPct = (
+  ((LAB_FRAMES[LAB_FRAMES.length - 1].c.actual - LAB_FRAMES[LAB_FRAMES.length - 1].e.actual) /
+    LAB_FRAMES[LAB_FRAMES.length - 1].c.actual) *
+  100
+).toFixed(1)
+
+const LAB_INCIDENT: Incident = {
+  id: 'INC-F07-0001',
+  detectedAt: '11:15 · first evidence interval after OP-1',
+  node: `${FEEDER.name} · ${FEEDER.substation}`,
+  trustGroup: 'Vendor A · fw 3.2',
+  sites: '400 homes · Block North (G1)',
+  expectedMW: LAB.expectedMW,
+  observedMW: LAB.actualMW,
+  mdcMW: LAB.mdc,
+  evidenceSource: 'Feeder SCADA, 15-min interval (utility-owned)',
+  history: [
+    { op: 'OP-1', decision: 'Admitted', detail: 'G1 100%→80% · worst case 0.96 MW reserved' },
+    { op: 'OP-2', decision: 'Held', detail: 'G2 · insufficient headroom' },
+    { op: 'OP-3', decision: 'Held', detail: 'G3 · insufficient headroom' },
+  ],
+  containment: [
+    'A charged at the observed 0.96 MW, not the reported 0.19 MW',
+    'Vendor A · fw 3.2 frozen: every further command needs the Independent Reviewer key',
+    'OP-2 and OP-3 refused; the emergency path stays open',
+    'Unfreeze needs a quorum review plus a Consistent test operation',
+  ],
+}
+
+function SmallStat({ k, v }: { k: string; v: number }) {
+  return (
+    <div>
+      <dt className="text-ink/55">{k}</dt>
+      <dd className="font-mono text-[13px] text-ink">{mw(v)}</dd>
     </div>
   )
 }
@@ -160,7 +243,7 @@ function Metric({ label, value, alert }: { label: string; value: number; alert?:
   return (
     <div>
       <div className="text-xs text-ink/60">{label}</div>
-      <div className={cx('mt-0.5 inline-block font-mono text-2xl font-medium', alert && 'rounded-sm bg-signal px-1.5 text-ink')}>{mw(value)}</div>
+      <div className={cx('mt-0.5 inline-block font-mono text-3xl font-medium', alert && 'rounded-sm bg-signal px-1.5 text-ink')}>{mw(value)}</div>
     </div>
   )
 }

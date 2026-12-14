@@ -6,7 +6,7 @@ const RULES = [
   ['Admit', 'An operation is admitted only if Available ≥ w·ΔP at both the feeder and the DISCOM node. The reservation is written when the token is issued.'],
   ['Prove', 'If DT or feeder evidence matches the expected change within the minimum detectable change, the impact moves from U to A at the observed value.'],
   ['Contradict', 'If meters contradict the devices, A is charged at the observed impact in the observed direction and the vendor + firmware group is frozen.'],
-  ['Freeze', 'A frozen group needs the Independent Body key for every further command; the emergency path stays open. Unfreezing needs a quorum review plus a Consistent test operation.'],
+  ['Freeze', 'A frozen group needs the Independent Reviewer key for every further command; the emergency path stays open. Unfreezing needs a quorum review plus a Consistent test operation.'],
   ['Wait', 'A site meter that only fails to contradict leaves the operation in U. Missing data is Pending, never success.'],
   ['Earn trust', 'Unproven groups are charged at worst case, their full available power. Capacity is released only when an operation has ended: a verified restoration, or physics (zero sun).'],
 ] as const
@@ -125,7 +125,7 @@ export function ModelView() {
           <ul className="list-disc space-y-2 pl-5 text-sm text-ink/75">
             <li>
               If the command source and the Grid Authority are both compromised, each Edge device can still move by up to 20% of
-              its rating per hour without the independent second key.
+              its rating per hour without the Independent Reviewer's second key.
             </li>
             <li>Monitor mode and a bypassed Integrated platform detect after the fact; they do not prevent.</li>
             <li>Real-time containment needs feeder SCADA. Elsewhere, detection and freeze happen next day from smart-meter data.</li>

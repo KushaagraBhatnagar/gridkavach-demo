@@ -8,8 +8,17 @@ export const FEEDER = {
   mdcMW: 0.4, // minimum detectable change at feeder SCADA, 4σ
   w: 1.5, // penalty weight on unproven impact
   evidenceIntervalMin: 15,
-  xPct: 20, // gateway rule: >20 % of rating per rolling hour needs the independent key
+  xPct: 20, // gateway rule: >20 % of rating per rolling hour needs the Independent Reviewer key
   policyVersion: 'P-2026.12',
+} as const
+
+/** Upstream node. Its budget is shared by every feeder in the circle, so background load comes from other feeders. */
+export const DISCOM = {
+  id: 'DN-1',
+  name: 'DISCOM North circle',
+  limitDownMW: 6.0,
+  otherFeedersProvenMW: 2.4, // A already proven on other feeders this window
+  otherFeedersUnprovenMW: 0.8, // U already reserved on other feeders this window
 } as const
 
 export type Cohort = {

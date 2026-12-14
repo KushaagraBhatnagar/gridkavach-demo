@@ -144,6 +144,16 @@ function StepCard({ index, view }: { index: number; view: StepView }) {
             <div className="mt-2">
               <BudgetDelta before={view.budget.before} after={view.budget.after} />
             </div>
+            {view.budget.discom && (
+              <>
+                <div className="mt-4">
+                  <Label>DISCOM North circle · shared by all feeders</Label>
+                </div>
+                <div className="mt-2">
+                  <BudgetDelta before={view.budget.discom.before} after={view.budget.discom.after} />
+                </div>
+              </>
+            )}
           </div>
         )}
         {view.evidence && (
