@@ -1,6 +1,6 @@
 import { canonical, sha256, short, sign } from './crypto'
 import { ledger } from './ledger'
-import { type Budget, FEEDER, mw } from './model'
+import { type Budget, FEEDER, mw, r2 } from './model'
 import {
   type Check,
   Gateway,
@@ -43,6 +43,10 @@ export type Scenario = {
   pillar: Pillar
   title: string
   question: string
+  /** Which GridKavach control this scenario demonstrates. */
+  control: string
+  /** What a correct protective response looks like. */
+  response: string
   steps: { title: string; run: (ctx: Ctx) => Promise<StepView> | StepView }[]
 }
 
@@ -69,6 +73,8 @@ export const SCENARIOS: Scenario[] = [
     pillar: 'Verify',
     title: 'Stolen vendor signing key',
     question: 'The attacker holds a perfectly valid vendor key. Does the command run?',
+    control: 'Dual authorization: Command Authority + Grid Authority signatures on the exact operation',
+    response: 'The stolen-key command is held, the forged token is rejected, and only the legitimate request is forwarded',
     steps: [
       {
         title: 'Attacker signs a curtailment with the stolen key',
@@ -141,6 +147,8 @@ export const SCENARIOS: Scenario[] = [
     pillar: 'Verify',
     title: 'Replay and expired permission',
     question: 'Can an old, genuine approval be reused?',
+    control: 'Single-use nonce and short validity window on every Grid Token',
+    response: 'The replayed packet and the expired token are both rejected',
     steps: [
       {
         title: 'Genuine operation executes once',
@@ -195,6 +203,8 @@ export const SCENARIOS: Scenario[] = [
     pillar: 'Contain',
     title: 'Two requests, one feeder budget',
     question: 'Each request fits the limit on its own. What about both together?',
+    control: 'Shared feeder budget with reservation at token issuance',
+    response: 'The second request is held because the same capacity cannot be spent twice',
     steps: [
       {
         title: 'Request A reserves headroom',
@@ -232,6 +242,8 @@ export const SCENARIOS: Scenario[] = [
     pillar: 'Contain',
     title: 'Feeder has room, DISCOM does not',
     question: 'Each feeder looks fine on its own. What about the whole circle?',
+    control: 'Two-level containment: feeder budget and DISCOM budget must both admit',
+    response: 'The request is held at the DISCOM level even though the feeder has room',
     steps: [
       {
         title: 'Evening peak: other feeders hold reservations',
@@ -269,6 +281,8 @@ export const SCENARIOS: Scenario[] = [
     pillar: 'Contain',
     title: 'Silent trip-setting change',
     question: 'Power looks normal. Has anything changed?',
+    control: 'Configuration read-back hashed against an approved baseline',
+    response: 'Drift is flagged and further changes need the Independent Reviewer key',
     steps: [
       {
         title: 'Scheduled read-back matches the baseline',
@@ -315,6 +329,8 @@ export const SCENARIOS: Scenario[] = [
     pillar: 'Reconcile',
     title: 'Household load rises',
     question: 'Export dropped. Is it an attack?',
+    control: 'Bound test against utility meter data',
+    response: 'No false alarm for a load rise; a real contradiction is flagged',
     steps: [
       {
         title: 'AC switched on at 13:00, no command active',
@@ -363,6 +379,8 @@ export const SCENARIOS: Scenario[] = [
     pillar: 'Reconcile',
     title: 'Meter data arrives late',
     question: 'No evidence yet. Is the operation a success?',
+    control: 'Evidence states: Pending is never treated as success',
+    response: 'The reservation stays until evidence arrives; missing data is monitored for suppression',
     steps: [
       {
         title: 'Operation forwarded at 11:00',
@@ -410,6 +428,77 @@ export const SCENARIOS: Scenario[] = [
               { k: 'Missing on commanded sites', v: '3.1 %' },
               { k: 'Feeder baseline', v: '3.0 % ± 1.2 %' },
               { k: 'Alert threshold', v: 'baseline + 3σ, or correlated with commands' },
+            ],
+          }
+        },
+      },
+    ],
+  },
+  {
+    id: 'earning-trust',
+    pillar: 'Reconcile',
+    title: 'Earning trust',
+    question: 'Should a group with a proven record pay the same as an unknown one?',
+    control: 'Evidence-earned trust: a Consistent meter result moves a group from worst-case to expected-value charging',
+    response: 'After one verified test operation the same honest request reserves half the capacity',
+    steps: [
+      {
+        title: 'Honest request from an unproven group',
+        run: (ctx) => {
+          const so = signOperation(makeOperation('G1', 100, 50, 'Planned test curtailment'))
+          const ir = ctx.ga.issue(so, { coSign: true })
+          ctx.mem.trustOp = so.op.opId
+          ctx.mem.unprovenNeed = r2(ctx.ga.budget.w * ir.chargeMW)
+          ledger.append('Grid Authority', ir.issued ? 'TOKEN ISSUED' : 'HOLD', `${so.op.opId} · ${ir.reason}`)
+          return {
+            title: 'Honest request from an unproven group',
+            narrative:
+              'Vendor A · fw 3.2 has no record on this feeder, so the Grid Authority charges its worst case: the full available power of the 400 homes. A 50% change also carries the Independent Reviewer co-signature.',
+            verdict: { label: ir.issued ? 'RESERVED' : 'HOLD', tone: ir.issued ? 'ok' : 'alert', detail: ir.reason },
+            budget: { before: ir.before, after: ir.after, discom: { before: ir.discomBefore, after: ir.discomAfter } },
+            facts: [
+              { k: 'Charge basis', v: `worst case · ${mw(ir.chargeMW)}` },
+              { k: 'Weighted reservation w × U', v: mw(ctx.ga.budget.w * ir.chargeMW), tone: 'alert' },
+            ],
+          }
+        },
+      },
+      {
+        title: 'Feeder meter confirms the test operation',
+        run: (ctx) => {
+          const opId = ctx.mem.trustOp as string | undefined
+          if (!opId) throw new Error('Run step 1 first')
+          const res = ctx.ga.reservationOf(opId)!
+          const rec = ctx.ga.reconcile(opId, res.expectedMW)!
+          ledger.append('Reconcile', rec.result, `${opId} · expected ${mw(rec.expectedMW)} observed ${mw(rec.observedMW)} · ${rec.detail}`)
+          return {
+            title: 'Feeder meter confirms the test operation',
+            narrative:
+              'The 15-minute SCADA reading matches the expected decrease within the minimum detectable change. The impact moves from U to A at the observed value, and the group is now proven.',
+            verdict: { label: rec.result, tone: rec.result === 'CONSISTENT' ? 'ok' : 'alert', detail: rec.detail },
+            budget: { before: rec.before, after: rec.after },
+            evidence: { expectedLabel: 'Expected decrease', expected: rec.expectedMW, observedLabel: 'Feeder meter', observed: rec.observedMW, unit: 'MW', tolerance: rec.mdcMW, toleranceLabel: 'minimum detectable change' },
+          }
+        },
+      },
+      {
+        title: 'The same request, now from a proven group',
+        run: (ctx) => {
+          const so = signOperation(makeOperation('G2', 100, 50, 'Planned curtailment'))
+          const ir = ctx.ga.issue(so, { coSign: true })
+          const proven = r2(ctx.ga.budget.w * ir.chargeMW)
+          const unproven = ctx.mem.unprovenNeed as number
+          ledger.append('Grid Authority', ir.issued ? 'TOKEN ISSUED' : 'HOLD', `${so.op.opId} · ${ir.reason}`)
+          return {
+            title: 'The same request, now from a proven group',
+            narrative:
+              'Another block with the same vendor and firmware asks for the same change. Because the trust group has a Consistent record, it is charged its expected impact instead of its worst case.',
+            verdict: { label: ir.issued ? 'RESERVED' : 'HOLD', tone: ir.issued ? 'ok' : 'alert', detail: ir.reason },
+            budget: { before: ir.before, after: ir.after, discom: { before: ir.discomBefore, after: ir.discomAfter } },
+            facts: [
+              { k: 'Reservation · unproven group', v: mw(unproven), tone: 'alert' },
+              { k: 'Reservation · proven group', v: mw(proven) },
+              { k: 'Capacity freed by evidence', v: mw(unproven - proven) },
             ],
           }
         },

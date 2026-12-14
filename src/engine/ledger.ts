@@ -6,6 +6,8 @@ export type LedgerEntry = {
   actor: string
   event: string
   detail: string
+  /** Where in the prototype the decision was made (tab or scenario). */
+  source: string
   prevHash: string
   hash: string
 }
@@ -15,7 +17,7 @@ export type ChainCheck = { ok: boolean; checked: number; brokenAt?: number }
 const GENESIS = '0'.repeat(64)
 
 const bodyOf = (e: Omit<LedgerEntry, 'hash'>) =>
-  canonical({ seq: e.seq, ts: e.ts, actor: e.actor, event: e.event, detail: e.detail, prevHash: e.prevHash })
+  canonical({ seq: e.seq, ts: e.ts, actor: e.actor, event: e.event, detail: e.detail, source: e.source, prevHash: e.prevHash })
 
 /**
  * Append-only, hash-chained decision log. Each entry commits to the previous
@@ -26,8 +28,15 @@ class Ledger {
   private snapshot: LedgerEntry[] = []
   private listeners = new Set<() => void>()
   private queue: Promise<void> = Promise.resolve()
+  private source = 'Setup'
+
+  /** Tag subsequent entries with the part of the prototype that produced them. */
+  setSource(source: string) {
+    this.source = source
+  }
 
   append(actor: string, event: string, detail: string): Promise<void> {
+    const source = this.source
     this.queue = this.queue.then(async () => {
       const prev = this.entries.at(-1)
       const draft = {
@@ -36,6 +45,7 @@ class Ledger {
         actor,
         event,
         detail,
+        source,
         prevHash: prev?.hash ?? GENESIS,
       }
       const hash = await sha256(bodyOf(draft))
